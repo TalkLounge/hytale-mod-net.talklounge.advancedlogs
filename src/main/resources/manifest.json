@@ -1,0 +1,16 @@
+{
+  "Group": "net.talklounge",
+  "Name": "Advanced Logs",
+  "Version": "1.0.0",
+  "Description": "Logs Player Interactions for Admins to be able to identify Griefers. Logs: Dig/Place Block, Attack Mob/Animal, Transfer Items from/to Containers (e.g. Chests)",
+  "Authors": [
+    {
+      "Name": "TalkLounge",
+      "Email": "talklounge@yahoo.de",
+      "Url": "https://github.com/TalkLounge"
+    }
+  ],
+  "Website": "https://github.com/TalkLounge/hytale-mod-net.talklounge.advancedlogs",
+  "Main": "net.talklounge.advancedlogs.AdvancedLogs",
+  "ServerVersion": ">=1.0.0"
+}
