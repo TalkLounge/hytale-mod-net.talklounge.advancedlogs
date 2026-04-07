@@ -35,6 +35,7 @@ Move [advancedlogs.jar](https://github.com/TalkLounge/hytale-mod-net.talklounge.
 
 **Requirements**
 * JDK 25
+* Maven
 
 <br>
 
