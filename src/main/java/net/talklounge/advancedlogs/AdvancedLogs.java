@@ -104,6 +104,10 @@ public final class AdvancedLogs extends JavaPlugin {
 
         @Override
         public void handle(int index, @Nonnull ArchetypeChunk<EntityStore> chunk, @Nonnull Store<EntityStore> store, @Nonnull CommandBuffer<EntityStore> buffer, @Nonnull UseBlockEvent.Post event) {
+            Ref<EntityStore> ref = chunk.getReferenceTo(index);
+            String playerName = getPlayerName(store, ref);
+            if (playerName == null) return;
+
             Vector3i pos = event.getTargetBlock();
             com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType blockType = event.getBlockType();
             String blockName = blockType.getGroup();
@@ -111,9 +115,9 @@ public final class AdvancedLogs extends JavaPlugin {
                 blockName = blockType.getId();
             }
             
-            String key = String.format("%d,%d,%d", pos.getX(), pos.getY(), pos.getZ());
-            lastContainerUse.put(key, new Vector3i(pos.getX(), pos.getY(), pos.getZ()));
-            lastContainerBlock.put(key, blockName);
+            String playerKey = playerName;
+            lastContainerUse.put(playerKey, new Vector3i(pos.getX(), pos.getY(), pos.getZ()));
+            lastContainerBlock.put(playerKey, blockName);
         }
 
         @Nullable
@@ -225,6 +229,8 @@ public final class AdvancedLogs extends JavaPlugin {
             String playerName = getPlayerName(store, ref);
             
             if (playerName == null) return;
+
+            String playerKey = playerName;
             
             var txn = event.getTransaction();
             
@@ -266,26 +272,20 @@ public final class AdvancedLogs extends JavaPlugin {
                 
                 int posX = 0, posY = 0, posZ = 0;
                 boolean foundPos = false;
-                String keyToRemove = null;
                 
-                for (java.util.Map.Entry<String, Vector3i> entry : lastContainerUse.entrySet()) {
-                    keyToRemove = entry.getKey();
-                    Vector3i pos = entry.getValue();
-                    if (pos != null) {
-                        posX = pos.getX();
-                        posY = pos.getY();
-                        posZ = pos.getZ();
-                        foundPos = true;
-                        break;
-                    }
+                Vector3i storedPos = lastContainerUse.get(playerKey);
+                if (storedPos != null) {
+                    posX = storedPos.getX();
+                    posY = storedPos.getY();
+                    posZ = storedPos.getZ();
+                    foundPos = true;
                 }
                 
                 if (!foundPos) {
                     return;
                 }
                 
-                String posKey = String.format("%d,%d,%d", posX, posY, posZ);
-                String blockName = lastContainerBlock.get(posKey);
+                String blockName = lastContainerBlock.get(playerKey);
                 if (blockName == null) {
                     blockName = otherContainerType;
                 }
@@ -343,6 +343,19 @@ public final class AdvancedLogs extends JavaPlugin {
                     return;
                 }
                 
+                int posX = 0, posY = 0, posZ = 0;
+                boolean foundPos = false;
+                
+                Vector3i storedPos = lastContainerUse.get(playerKey);
+                if (storedPos != null) {
+                    posX = storedPos.getX();
+                    posY = storedPos.getY();
+                    posZ = storedPos.getZ();
+                    foundPos = true;
+                }
+                
+                String blockName = foundPos ? lastContainerBlock.get(playerKey) : containerType;
+                
                 action = slotTxn.getAction().isRemove() ? "took" : "put";
                 
                 var slotBefore = slotTxn.getSlotBefore();
@@ -358,6 +371,25 @@ public final class AdvancedLogs extends JavaPlugin {
                         return;
                     }
                 }
+                
+                if (!foundPos) {
+                    return;
+                }
+                
+                long now = System.currentTimeMillis();
+                if (now - lastCleanup > LOG_COOLDOWN_MS) {
+                    recentLogs.clear();
+                    lastCleanup = now;
+                }
+                
+                String logKey = String.format("%s:%s:%s:%d:%s:%d,%d,%d", playerName, action, itemName, quantity, blockName, posX, posY, posZ);
+                if (recentLogs.contains(logKey)) {
+                    return;
+                }
+                recentLogs.add(logKey);
+                
+                LOGGER.at(Level.INFO).log("%s %s %s x%d from %s at %d,%d,%d", playerName, action, itemName, quantity, blockName, posX, posY, posZ);
+                return;
             } else if (txn instanceof com.hypixel.hytale.server.core.inventory.transaction.ClearTransaction clearTxn) {
                 if (!clearTxn.succeeded()) return;
                 
@@ -365,32 +397,44 @@ public final class AdvancedLogs extends JavaPlugin {
                     return;
                 }
                 
+                int posX = 0, posY = 0, posZ = 0;
+                boolean foundPos = false;
+                
+                Vector3i storedPos = lastContainerUse.get(playerKey);
+                if (storedPos != null) {
+                    posX = storedPos.getX();
+                    posY = storedPos.getY();
+                    posZ = storedPos.getZ();
+                    foundPos = true;
+                }
+                
+                String blockName = foundPos ? lastContainerBlock.get(playerKey) : containerType;
+                
                 action = "took";
                 itemName = "all";
                 quantity = 0;
+                
+                if (!foundPos) {
+                    return;
+                }
+                
+                long now = System.currentTimeMillis();
+                if (now - lastCleanup > LOG_COOLDOWN_MS) {
+                    recentLogs.clear();
+                    lastCleanup = now;
+                }
+                
+                String logKey = String.format("%s:%s:%s:%d:%s:%d,%d,%d", playerName, action, itemName, quantity, blockName, posX, posY, posZ);
+                if (recentLogs.contains(logKey)) {
+                    return;
+                }
+                recentLogs.add(logKey);
+                
+                LOGGER.at(Level.INFO).log("%s %s %s x%d from %s at %d,%d,%d", playerName, action, itemName, quantity, blockName, posX, posY, posZ);
+                return;
             } else {
                 return;
             }
-            
-            long now = System.currentTimeMillis();
-            if (now - lastCleanup > LOG_COOLDOWN_MS) {
-                recentLogs.clear();
-                lastCleanup = now;
-            }
-            
-            String logKey = String.format("%s:%s:%s:%d:%s:%d,%d,%d", playerName, action, itemName, quantity, containerType, 
-                chunk.getReferenceTo(index) != null && store.getComponent(chunk.getReferenceTo(index), TransformComponent.getComponentType()) != null ? 
-                (int)store.getComponent(chunk.getReferenceTo(index), TransformComponent.getComponentType()).getPosition().x : 0,
-                chunk.getReferenceTo(index) != null && store.getComponent(chunk.getReferenceTo(index), TransformComponent.getComponentType()) != null ? 
-                (int)store.getComponent(chunk.getReferenceTo(index), TransformComponent.getComponentType()).getPosition().y : 0,
-                chunk.getReferenceTo(index) != null && store.getComponent(chunk.getReferenceTo(index), TransformComponent.getComponentType()) != null ? 
-                (int)store.getComponent(chunk.getReferenceTo(index), TransformComponent.getComponentType()).getPosition().z : 0);
-            if (recentLogs.contains(logKey)) {
-                return;
-            }
-            recentLogs.add(logKey);
-            
-            LOGGER.at(Level.INFO).log("%s %s %s x%d from %s", playerName, action, itemName, quantity, containerType);
         }
 
         @Nullable
