@@ -239,6 +239,9 @@ public final class AdvancedLogs extends JavaPlugin {
             String itemName = "unknown";
             int quantity = 0;
             String action = "unknown";
+            int posX = 0, posY = 0, posZ = 0;
+            boolean foundPos = false;
+            String blockName = null;
             
             if (txn instanceof ItemStackTransaction itemTxn) {
                 if (!itemTxn.succeeded()) return;
@@ -249,29 +252,65 @@ public final class AdvancedLogs extends JavaPlugin {
                 itemName = itemTxn.getQuery().getItem().getId();
                 quantity = itemTxn.getQuery().getQuantity();
                 
-                if ("put".equals(action) && "SimpleItemContainer".equals(containerType)) {
+                if ("SimpleItemContainer".equals(containerType)) {
+                    Vector3i storedPos = lastContainerUse.get(playerKey);
+                    if (storedPos != null) {
+                        posX = storedPos.getX();
+                        posY = storedPos.getY();
+                        posZ = storedPos.getZ();
+                        foundPos = true;
+                    }
+                    
+                    blockName = lastContainerBlock.get(playerKey);
+                    
+                    if (!foundPos || blockName == null) {
+                        return;
+                    }
+                    
+                    long now = System.currentTimeMillis();
+                    if (now - lastCleanup > LOG_COOLDOWN_MS) {
+                        recentLogs.clear();
+                        lastCleanup = now;
+                    }
+                    
+                    String logKey = String.format("%s:%s:%s:%d:%s:%d,%d,%d", playerName, action, itemName, quantity, blockName, posX, posY, posZ);
+                    if (recentLogs.contains(logKey)) {
+                        return;
+                    }
+                    recentLogs.add(logKey);
+                    
+                    LOGGER.at(Level.INFO).log("%s %s %s x%d from %s at %d,%d,%d", playerName, action, itemName, quantity, blockName, posX, posY, posZ);
                     return;
                 }
             } else if (txn instanceof com.hypixel.hytale.server.core.inventory.transaction.MoveTransaction moveTxn) {
-                if (!moveTxn.succeeded()) return;
+                if (!moveTxn.succeeded()) {
+                    return;
+                }
                 
                 var moveType = moveTxn.getMoveType();
                 if (moveType == null) return;
                 
                 boolean takingFromContainer = moveType.name().contains("TO_SELF");
                 boolean puttingToContainer = moveType.name().contains("FROM_SELF");
-                
+
                 if (!takingFromContainer && !puttingToContainer) {
+                    return;
+                }
+
+                if (takingFromContainer && puttingToContainer) {
                     return;
                 }
                 
                 ItemContainer otherContainer = moveTxn.getOtherContainer();
-                if (otherContainer == null) return;
+                if (otherContainer == null) {
+                    return;
+                }
                 
                 String otherContainerType = otherContainer.getClass().getSimpleName();
                 
-                int posX = 0, posY = 0, posZ = 0;
-                boolean foundPos = false;
+                if (container.equals(otherContainer)) {
+                    return;
+                }
                 
                 Vector3i storedPos = lastContainerUse.get(playerKey);
                 if (storedPos != null) {
@@ -281,11 +320,17 @@ public final class AdvancedLogs extends JavaPlugin {
                     foundPos = true;
                 }
                 
+                if ("SimpleItemContainer".equals(containerType) && "SimpleItemContainer".equals(otherContainerType)) {
+                    if (!foundPos) {
+                        return;
+                    }
+                }
+                
                 if (!foundPos) {
                     return;
                 }
                 
-                String blockName = lastContainerBlock.get(playerKey);
+                blockName = lastContainerBlock.get(playerKey);
                 if (blockName == null) {
                     blockName = otherContainerType;
                 }
@@ -340,11 +385,13 @@ public final class AdvancedLogs extends JavaPlugin {
                 if (!slotTxn.succeeded()) return;
                 
                 if ("SimpleItemContainer".equals(containerType)) {
+                    Vector3i storedPos = lastContainerUse.get(playerKey);
+                    if (storedPos == null) {
+                        return;
+                    }
+                } else if (txn instanceof com.hypixel.hytale.server.core.inventory.transaction.MoveTransaction) {
                     return;
                 }
-                
-                int posX = 0, posY = 0, posZ = 0;
-                boolean foundPos = false;
                 
                 Vector3i storedPos = lastContainerUse.get(playerKey);
                 if (storedPos != null) {
@@ -354,7 +401,7 @@ public final class AdvancedLogs extends JavaPlugin {
                     foundPos = true;
                 }
                 
-                String blockName = foundPos ? lastContainerBlock.get(playerKey) : containerType;
+                blockName = foundPos ? lastContainerBlock.get(playerKey) : containerType;
                 
                 action = slotTxn.getAction().isRemove() ? "took" : "put";
                 
@@ -397,9 +444,6 @@ public final class AdvancedLogs extends JavaPlugin {
                     return;
                 }
                 
-                int posX = 0, posY = 0, posZ = 0;
-                boolean foundPos = false;
-                
                 Vector3i storedPos = lastContainerUse.get(playerKey);
                 if (storedPos != null) {
                     posX = storedPos.getX();
@@ -408,7 +452,7 @@ public final class AdvancedLogs extends JavaPlugin {
                     foundPos = true;
                 }
                 
-                String blockName = foundPos ? lastContainerBlock.get(playerKey) : containerType;
+                blockName = foundPos ? lastContainerBlock.get(playerKey) : containerType;
                 
                 action = "took";
                 itemName = "all";
