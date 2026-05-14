@@ -1,7 +1,7 @@
 {
   "Group": "net.talklounge",
-  "Name": "Advanced Logs",
-  "Version": "1.0.0",
+  "Name": "AdvancedLogs",
+  "Version": "1.0.1",
   "Description": "Logs Player Interactions for Admins to be able to identify Griefers. Logs: Dig/Place Block, Attack Mob/Animal, Transfer Items from/to Containers (e.g. Chests)",
   "Authors": [
     {
